@@ -1,180 +1,129 @@
 # Effect Worker Monorepo
 
-A production-ready monorepo for building Cloudflare Workers with Effect-TS, featuring shared domain models, type-safe API contracts, and database integration.
+A full-stack TypeScript monorepo built on [Effect](https://effect.website) v4 and
+Cloudflare Workers. One set of schemas and contracts powers a REST API, a React
+app talking to its Worker over RPC, a CLI, an MCP server, and schema-validated AI
+operations. It's meant as a reference setup for new Effect projects, for people
+and coding agents alike.
 
-## Quick Start
+## What's inside
+
+| Effect module | Where | Used for |
+| --- | --- | --- |
+| `Schema` | `packages/domain` | Branded types, typed errors, and validation shared by every app |
+| `HttpApi` (`effect/http-api`) | `packages/contracts/src/api`, `apps/api` | The REST contract, its handlers, the OpenAPI document, and typed clients |
+| `Rpc` (`effect/rpc`) | `packages/contracts/src/rpc`, `apps/react-app/worker` | Typed procedures between the React app and its Worker |
+| `Atom` (`effect/reactivity`, `@effect/atom-react`) | `apps/react-app/src/atoms` | React queries and mutations with cache invalidation |
+| `Command` (`effect/cli`) | `apps/cli` | A CLI that calls the API through the HTTP contract |
+| `McpServer` (`effect/ai`) | `apps/mcp` | MCP tools that call the API through the HTTP contract |
+| `LanguageModel` (`effect/ai`) | `packages/ai` | Schema-validated AI operations with prompt evals |
+| `SqlClient` (`effect/sql`, `@effect/sql-pg`) | `packages/db` | Query programs over PostgreSQL |
+
+## Quick start
 
 Use Bun 1.4.5, pinned in `package.json`. Wrangler and the Cloudflare dev
-servers require a supported Node.js installation.
+servers also need a supported Node.js installation. The tests need Docker.
 
 ```bash
-bun install    # Install dependencies
-bun run build  # Build packages and apps
-bun run check  # Type check
-bun test       # Run tests with Docker running
-
-# Local development
-cd apps/api
-bun run dev    # Start dev server
+bun install      # Install dependencies
+bun run build    # Build packages and apps
+bun run check    # Type check
+bun test         # Run all tests (Docker running)
 ```
 
-## Architecture Overview
+Then start the app you're working on (see [Local development](#local-development)):
 
-```
-┌─────────────────────────────────────────────────────────────────┐
-│                        Applications                              │
-│  ┌──────────────────┐ ┌──────────────────┐                     │
-│  │       api        │ │     react-app    │                     │
-│  │   (HTTP REST)    │ │(SPA + RPC Worker)│                     │
-│  └──────────────────┘ └──────────────────┘                     │
-├─────────────────────────────────────────────────────────────────┤
-│                     Shared Packages                              │
-│  ┌───────────┐ ┌───────────┐ ┌───────────┐ ┌──────────────┐    │
-│  │  domain   │ │ contracts │ │cloudflare │ │      db      │    │
-│  │ (types)   │ │   (API)   │ │  (infra)  │ │   (schema)   │    │
-│  └───────────┘ └───────────┘ └───────────┘ └──────────────┘    │
-└─────────────────────────────────────────────────────────────────┘
+```bash
+bun run --filter api dev         # REST API on http://127.0.0.1:8787
+bun run --filter react-app dev   # React app + RPC Worker on http://localhost:3001
+bun run --filter mcp dev         # MCP Worker on http://127.0.0.1:8788/mcp
+bun apps/cli/src/index.ts --help # CLI
 ```
 
-## Packages
+## Architecture
 
-All packages use the `@repo/*` namespace for internal monorepo imports.
-
-### `@repo/ai`
-
-Schema-validated AI operations with versioned Effect prompt layers. See the
-[AI package guide](packages/ai/README.md) for a runnable email example, tests,
-and local prompt evals.
-
-### `@repo/domain`
-Core domain schemas and errors (Effect Schema).
-
-```typescript
-import { CreateUserSchema, UserNotFoundError } from "@repo/domain"
-
-// Schemas provide both compile-time types and runtime validation.
-type CreateUser = typeof CreateUserSchema.Type
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│                             Applications                             │
+│  ┌────────────┐  ┌──────────────────┐  ┌────────────┐  ┌──────────┐  │
+│  │    api     │  │    react-app     │  │    mcp     │  │   cli    │  │
+│  │  REST API  │  │ SPA + RPC Worker │  │ MCP Worker │  │ Bun CLI  │  │
+│  └────────────┘  └──────────────────┘  └────────────┘  └──────────┘  │
+├──────────────────────────────────────────────────────────────────────┤
+│                           Shared packages                            │
+│ ┌────────┐ ┌───────────┐ ┌────────┐ ┌────────────┐ ┌──────┐ ┌──────┐ │
+│ │ domain │ │ contracts │ │   db   │ │ cloudflare │ │  ai  │ │  ui  │ │
+│ └────────┘ └───────────┘ └────────┘ └────────────┘ └──────┘ └──────┘ │
+└──────────────────────────────────────────────────────────────────────┘
 ```
 
-### `@repo/contracts`
-API definitions for HTTP and RPC endpoints. Defines the contract between client and server.
+The api and react-app Workers own the database connections. The mcp Worker
+and the CLI never touch the database: they call the REST API through clients
+generated from the same `WorkerApi` contract the API implements.
 
-```typescript
-import { WorkerApi, UsersGroup, UsersRpc } from "@repo/contracts"
 ```
-
-**HTTP Groups:**
-- `HealthGroup` - Health check endpoints
-- `UsersGroup` - User CRUD operations
-
-**RPC Procedures:**
-- `UsersRpc` - User operations via RPC
-
-### `@repo/cloudflare`
-The Effect Worker adapter and typed Cloudflare binding wrappers.
-`Worker.make` owns the isolate and request scopes. `makeCloudflare` uses
-the `Env` generated by `wrangler types`.
-
-```typescript
-import { makeCloudflare } from "@repo/cloudflare"
-
-// Build cast-free accessors over your typed Env.
-const { hyperdrive, r2, kv, queue } = makeCloudflare<Env>(() => env)
-
-// In a handler:
-const { connectionString } = yield* hyperdrive((e) => e.HYPERDRIVE)
-```
-
-### `@repo/db`
-Drizzle ORM schema, the `Database` service tag, the request-scoped `connect`
-factory, and reusable Effect query programs.
-
-```typescript
-import { UserQueries } from "@repo/db/queries"
-
-// The request supplies the Database service.
-const rows = yield* UserQueries.findAllUsers
+@repo/domain      schemas and errors                       (no internal deps)
+@repo/contracts   HTTP and RPC definitions                 → domain
+@repo/db          Drizzle schema, Database tag, queries    → domain
+@repo/cloudflare  Effect Worker adapter, typed bindings    (standalone)
+@repo/ai          AI operations                            (standalone)
+@repo/ui          React controls and design tokens         (standalone)
+apps/*            entry points, handlers, live layers      → the above
 ```
 
 ## Applications
 
 ### `api`
-REST HTTP API built with `effect/http-api` and served by `@repo/cloudflare`.
 
-```bash
-cd apps/api
-bun run dev        # Local dev server
-bun run deploy     # Deploy to Cloudflare
-```
+REST API built with `effect/http-api` and served by `@repo/cloudflare`.
 
-**Endpoints:**
-- `GET /api/health` - Health check
-- `GET /api/users` - List users
-- `GET /api/users/:id` - Get user by ID
-- `POST /api/users` - Create user
-- `GET /api/openapi.json` - OpenAPI document
+- `GET /api/health`: health check
+- `GET /api/users`: list users
+- `GET /api/users/:id`: get a user by ID
+- `POST /api/users`: create a user
+- `GET /api/openapi.json`: OpenAPI document
 
-### `@repo/cli`
+`src/index.ts` is the whole entry point: it picks the live database layer and
+hands it to `makeWorker` in `src/runtime.ts`.
 
-Bun CLI for API health and user management. Commands validate arguments with
-the domain schemas and call the API through the shared HTTP contract.
-See the [CLI guide](apps/cli/README.md) for commands and tests.
+### `react-app`
+
+A React SPA (Vite, TanStack Router, Tailwind) and an Effect RPC Worker on one
+origin. The Worker serves the shared `UsersRpc` group at `/rpc`. Every other
+path is a static asset with SPA fallback. React calls the procedures through
+the typed client and atoms in `src/atoms/`.
+
+Reusable controls and design tokens come from `@repo/ui` (`@repo/ui/button`,
+`@repo/ui/text-field`). The app loads the UI SDK stylesheet and the shared theme
+in `src/styles.css`.
 
 ### `mcp`
 
-Standalone MCP Worker with schema-validated tools backed by the shared HTTP
-contract. See the [MCP guide](apps/mcp/README.md) for local setup and tests.
+A standalone MCP Worker (Streamable HTTP at `/mcp`) with schema-validated tools
+that call the API: `health`, plus `get_user` in local development. See the
+[MCP guide](apps/mcp/README.md) for setup, deployment, and tests.
 
-### `react-app`
-The React SPA and Effect RPC Worker share one origin. `worker/index.ts` selects
-the live database layer and `worker/runtime.ts` builds the router and RPC
-server once per isolate. Each decoded user procedure opens its own scoped
-connection and runs a query from `@repo/db/queries`. React calls the shared
-`UsersRpc` contract at `/rpc` through the typed client in `src/atoms/`.
+### `cli`
+
+A Bun CLI for API health and user management. Arguments are validated with the
+domain schemas, and requests go through the shared HTTP contract.
 
 ```bash
-cd apps/react-app
-bun run dev        # SPA + RPC worker on one dev server (port 3001)
-bun test           # RPC routing and database scope tests
-bun run deploy     # Build + deploy to Cloudflare
+export API_URL=http://localhost:8787
+bun apps/cli/src/index.ts users list --json
+bun apps/cli/src/index.ts users create --email ada@example.com --name Ada
 ```
 
-Use the [local Postgres setup](packages/db/README.md#change-the-schema) to run
-the SPA with Hyperdrive. Both `POST /rpc` and `POST /rpc/` serve `UsersRpc`.
+See the [CLI guide](apps/cli/README.md) for commands, exit codes, and tests.
 
-Reusable React controls and design tokens live in `packages/ui`. Import
-`Button` from `@repo/ui/button` and labeled inputs from `@repo/ui/text-field`.
-The app loads the UI SDK stylesheet and the shared theme in `src/styles.css`.
-See [AGENTS.md](AGENTS.md) for the version-matched UI SDK docs.
+## Packages
 
-## Core Patterns
+All packages use the `@repo/*` namespace.
 
-### Effectful bindings
-Cloudflare bindings are accessed through `@repo/cloudflare`. `makeCloudflare`
-returns cast-free accessors backed by `CloudflareEnv`, a `Context.Reference`
-that defaults to the `cloudflare:workers` env — so reading a binding adds
-nothing to a handler's requirement channel:
+### `@repo/domain`
 
-```typescript
-const { hyperdrive, r2, kv } = makeCloudflare<Env>(() => env)
-
-Effect.gen(function* () {
-  const { connectionString } = yield* hyperdrive((e) => e.HYPERDRIVE)
-  // ...
-})
-```
-
-### REST Worker lifecycle
-`Worker.make` builds the API group layers and router once per isolate. It supplies
-a fresh scope and Cloudflare execution context for each request.
-
-The API's composition root passes a database layer to the users group.
-Each users handler provides that layer after decoding the request. The layer
-reads the Hyperdrive binding, opens the connection, and releases it when the
-handler finishes. Health and OpenAPI require no database connection.
-
-### Error Handling
-Typed errors with automatic HTTP status mapping via `httpApiStatus`:
+Core schemas and errors (Effect Schema). Errors carry their HTTP status, so the
+API maps them automatically:
 
 ```typescript
 export class UserNotFoundError extends S.TaggedError<UserNotFoundError>()(
@@ -184,146 +133,154 @@ export class UserNotFoundError extends S.TaggedError<UserNotFoundError>()(
 ) {}
 ```
 
-## Project Structure
+### `@repo/contracts`
 
-```
-effect-worker-mono/
-├── apps/
-│   ├── api/                   # HTTP REST API
-│   │   ├── src/
-│   │   │   ├── index.ts       # Worker entry point
-│   │   │   ├── runtime.ts     # API composition root
-│   │   │   ├── handlers/      # Handler implementations
-│   │   │   └── services/      # Request-time service layers
-│   │   └── wrangler.jsonc     # Cloudflare config
-│   └── react-app/             # React SPA + co-located Effect RPC worker
-│       ├── src/               # SPA (atoms call /rpc via @effect/atom-react)
-│       └── worker/            # Effect RpcServer (UsersRpc) served at /rpc
-├── packages/
-│   ├── domain/                # Domain types & schemas
-│   │   └── src/
-│   │       ├── schemas/       # Branded types
-│   │       └── errors/        # Domain errors
-│   ├── contracts/             # API definitions
-│   │   └── src/
-│   │       ├── api/           # REST API contracts
-│   │       └── rpc/           # RPC procedures
-│   ├── cloudflare/            # Effect Worker adapter and bindings
-│   │   └── src/
-│   │       ├── worker.ts      # Worker entry and request scope
-│   │       ├── make.ts        # makeCloudflare accessors
-│   │       └── {r2,kv,queue}.ts  # Per-binding effect wrappers
-│   └── db/                    # Database
-│       └── src/
-│           ├── schema/        # Drizzle tables
-│           ├── database.ts    # Database service tag
-│           ├── connect.ts     # Request-scoped connection factory
-│           └── queries/       # Reusable Effect query programs
-└── designs/                   # Design docs & architecture decisions
+The contract between clients and servers.
+
+- `@repo/contracts/api`: `WorkerApi` with `HealthGroup` and `UsersGroup` (served under `/api`), and `ApiOriginSchema` for client configuration
+- `@repo/contracts/rpc`: `UsersRpc` (`getUser`, `listUsers`, `createUser`)
+
+### `@repo/db`
+
+Drizzle tables and migrations, the `Database` service, the scoped `connect`
+factory, and reusable query programs written with the Effect SQL template tag
+and decoded with Effect Schema.
+
+```typescript
+import { UserQueries } from "@repo/db/queries"
+
+// The caller provides the Database service.
+const user = yield* UserQueries.findUserById(id)
 ```
 
-## Configuration
+See the [DB package guide](packages/db/README.md) for adding queries, changing
+the schema, and testing against Postgres.
 
-### TypeScript
-Strict mode enabled with path aliases for all packages:
+### `@repo/cloudflare`
 
-```json
-{
-  "compilerOptions": {
-    "paths": {
-      "@repo/domain": ["./packages/domain/src"],
-      "@repo/contracts": ["./packages/contracts/src"],
-      "@repo/cloudflare": ["./packages/cloudflare/src"],
-      "@repo/db": ["./packages/db/src"]
-    }
-  }
-}
+The Effect Worker adapter and typed binding wrappers. `Worker.make` owns the
+isolate and request scopes. `makeCloudflare` gives cast-free accessors over the
+`Env` generated by `wrangler types`:
+
+```typescript
+const { hyperdrive, r2, kv, queue } = makeCloudflare<Env>(() => env)
+
+// In a handler:
+const { connectionString } = yield* hyperdrive((e) => e.HYPERDRIVE)
 ```
 
-### Cloudflare Bindings
-Configure in `wrangler.jsonc`:
+### `@repo/ai`
 
-```jsonc
-{
-  "kv_namespaces": [{ "binding": "MY_KV", "id": "xxx" }],
-  "r2_buckets": [{ "binding": "MY_R2", "bucket_name": "xxx" }],
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "xxx" }]
-}
-```
+Schema-validated AI operations built on `LanguageModel.generateObject`, with
+versioned prompt layers and a prompt eval runner. The example drafts an email
+and runs without credentials. See the [AI package guide](packages/ai/README.md).
 
-### Hyperdrive (Database Connection Pooling)
+### `@repo/ui`
 
-Cloudflare Hyperdrive provides connection pooling for PostgreSQL. In production, configure via `wrangler.jsonc`:
+React controls, component CSS, and design tokens built on UI SDK.
 
-```jsonc
-{
-  "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "your-hyperdrive-id" }]
-}
-```
+## Worker lifecycle
 
-For **local development**, Wrangler simulates Hyperdrive using an environment variable. Create a `.env` file or export:
+Every Worker is built with `Worker.make`. The router, handler layers, and RPC
+server or MCP registrations are built once per isolate and reused across
+requests. Each request gets a fresh scope and the Cloudflare execution context.
 
-```bash
-# .dev.vars (or export in shell)
-CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://postgres:postgres@localhost:5432/effect_worker"
-```
+Database connections are per request. The entry point passes a database layer
+to the handlers. After a request is decoded, the handler provides that layer:
+it reads the Hyperdrive binding, opens a connection, and releases it when the
+request's scope closes. Each call in an RPC batch owns its connection. Health
+and OpenAPI never connect.
 
-The `HYPERDRIVE` suffix must match your binding name. Wrangler will automatically provide `env.HYPERDRIVE.connectionString` in your worker.
+Because queries only ask for the `Database` service, the same contracts,
+handlers, and queries can run anywhere. Only the entry point decides how the
+services are provided.
 
-## Scripts
+## Local development
 
-| Command | Description |
-|---------|-------------|
-| `bun run build` | Build packages and apps |
-| `bun run check` | Type check all packages |
-| `bun test` | Run all tests with Docker running |
-| `bun run test:db` | Run the PostgreSQL suite |
-| `bun run coverage` | Generate coverage report |
-| `bun run clean` | Remove dist folders |
-
-## Tech Stack
-
-| Category | Technology |
-|----------|-----------|
-| Runtime | Cloudflare Workers |
-| Framework | Effect-TS v4 (`effect@4.1.5`) |
-| HTTP | `effect/http-api` |
-| RPC | `effect/rpc` |
-| UI | React + Vite + TanStack Router |
-| Database | Effect SQL + PostgreSQL, with Drizzle schema and migrations |
-| Build | Bun workspaces + TypeScript |
-| Testing | Bun test |
-| Deployment | Wrangler |
-
-## Key Dependencies
-
-- **effect** (`4.1.5`) - Core runtime; HTTP and RPC live under `effect/http`, `effect/http-api`, and `effect/rpc`
-- **@effect/sql-pg** (`4.1.5`) - Request-scoped PostgreSQL client
-- **@effect/atom-react** - Reactive state for the React SPA
-- **drizzle-orm** (`0.45.4`) and **drizzle-kit** (`0.31.11`) - Table definitions and migrations
-- **@tanstack/react-router** - Type-safe file-based routing
-- **wrangler** - Cloudflare Workers CLI
-
-## Development Workflow
-
-1. **Make changes** to packages or apps
-2. **Build the workspace** to compile packages and generate the React route tree: `bun run build`
-3. **Type check**: `bun run check`
-4. **Run tests**: Start Docker and run `bun test`
-5. **Dev server**: `cd apps/api && bun run dev`
-6. **Deploy**: `bun run deploy`
-
-## Database Operations
+Start Postgres and apply the migrations:
 
 ```bash
 cd packages/db
 docker compose up -d --wait
-bun run db:generate --name=describe_the_change
-bun run db:check
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/effect_worker bun run db:migrate
 ```
 
-See the [DB package guide](packages/db/README.md) for query and fixture examples.
+Wrangler simulates Hyperdrive locally from an environment variable whose suffix
+matches the binding name. Export it, or put it in a `.env` file (already in
+`.gitignore`):
+
+```bash
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://postgres:postgres@localhost:5432/effect_worker"
+```
+
+Deploy an app from the repo root with `bun run --filter <app> deploy` (api,
+react-app, or mcp). Set your Hyperdrive ID in each `wrangler.jsonc` first, and
+`vars.API_URL` for mcp.
+
+## Project structure
+
+```
+effect-worker-mono/
+├── apps/
+│   ├── api/                  # REST API Worker
+│   │   └── src/
+│   │       ├── index.ts      # Entry point: selects the live layers
+│   │       ├── runtime.ts    # Router and API groups
+│   │       ├── handlers/     # Handler implementations
+│   │       └── services/     # Request-time service layers
+│   ├── react-app/
+│   │   ├── src/              # SPA: routes and atoms calling /rpc
+│   │   └── worker/           # Effect RPC server (UsersRpc) at /rpc
+│   ├── mcp/                  # MCP Worker: tools and generated API client
+│   └── cli/                  # Bun CLI: commands and generated API client
+├── packages/
+│   ├── domain/               # Schemas and errors
+│   ├── contracts/            # api/ (HttpApi) and rpc/ (RpcGroup)
+│   ├── db/                   # Drizzle schema, migrations, connect, queries
+│   ├── cloudflare/           # Worker adapter and binding wrappers
+│   ├── ai/                   # AI operations, examples, and evals
+│   └── ui/                   # React controls and design tokens
+├── .agents/skills/           # Agent skills: effect-atom, ui-sdk
+├── .claude/skills/           # Agent skill: effect-v4
+└── repos/effect/             # Vendored Effect source, for reference
+```
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `bun run build` | Build packages and apps |
+| `bun run check` | Type check every package and app |
+| `bun test` | Run all tests (Docker running) |
+| `bun run test:db` | Run the PostgreSQL suite |
+| `bun run coverage` | Generate a coverage report |
+| `bun run clean` | Remove package `dist` folders |
+
+GitHub Actions runs the build, type check, migration check, and tests on every
+push and pull request to `main`.
+
+## Working with agents
+
+[CLAUDE.md](CLAUDE.md) and [AGENTS.md](AGENTS.md) cover the commands, the
+package layout, where new code goes, and which skill to follow for Effect Atom
+and UI SDK work. Effect v4's web docs lag behind the code, so the effect-v4
+skill points agents at real source: the installed `node_modules/effect` is
+the exact version in use, and `repos/effect` is an older vendored snapshot.
+
+## Tech stack
+
+| Category | Technology |
+| --- | --- |
+| Runtime | Cloudflare Workers (Bun for the CLI) |
+| Framework | Effect v4 (`effect@4.1.5`) |
+| HTTP | `effect/http`, `effect/http-api` |
+| RPC | `effect/rpc` |
+| CLI | `effect/cli`, `@effect/platform-bun` |
+| MCP and AI | `effect/ai`, `@effect/ai-openai` (evals) |
+| UI | React 19, Vite, TanStack Router, Tailwind, UI SDK, `@effect/atom-react` |
+| Database | PostgreSQL via `@effect/sql-pg` and Hyperdrive; Drizzle ORM `0.45.4` schema, Drizzle Kit `0.31.11` migrations |
+| Build and test | Bun workspaces, TypeScript, Bun test |
+| Deployment | Wrangler |
 
 ## License
 
