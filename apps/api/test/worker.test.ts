@@ -15,7 +15,7 @@ const ctx = {
 
 const request = (path: string, init?: RequestInit) => new Request(new URL(path, "https://api.test"), init)
 
-it("serves liveness, OpenAPI, and router errors from the real entry without reading Hyperdrive", async () => {
+it("serves liveness, OpenAPI, Scalar docs, and router errors without reading Hyperdrive", async () => {
   const get = (path: string) => worker.fetch(request(path), {}, ctx)
   const health = await get("/api/health")
   expect(health.status).toBe(200)
@@ -30,6 +30,13 @@ it("serves liveness, OpenAPI, and router errors from the real entry without read
       },
     },
   })
+
+  const docs = await get("/api/docs")
+  expect(docs.status).toBe(200)
+  expect(docs.headers.get("content-type")).toContain("text/html")
+  const html = await docs.text()
+  expect(html.includes("window.Scalar.createApiReference(")).toBe(true)
+  expect(html.includes('"/api/users"')).toBe(true)
 
   expect((await get("/api/missing")).status).toBe(404)
   expect((await get("/api/users/not-a-number")).status).toBe(400)

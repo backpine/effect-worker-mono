@@ -1,6 +1,6 @@
 import { Effect, Layer } from "effect"
 import { HttpRouter, HttpServer } from "effect/http"
-import { HttpApiBuilder, HttpApiMiddleware } from "effect/http-api"
+import { HttpApiBuilder, HttpApiMiddleware, HttpApiScalar } from "effect/http-api"
 import { Worker } from "@repo/cloudflare"
 import { WorkerApi } from "@repo/contracts/api"
 import type { Database } from "@repo/db/database"
@@ -15,6 +15,7 @@ export const makeWorker = (database: Layer.Layer<Database, DatabaseConnectionErr
       HttpApiBuilder.layer(WorkerApi, { openapiPath: "/api/openapi.json" }).pipe(
         Layer.provide([HealthGroupLive, makeUsersGroup(database)]),
         Layer.provide(HttpApiMiddleware.layerProblemDetails()),
+        Layer.merge(HttpApiScalar.layer(WorkerApi, { path: "/api/docs" })),
         Layer.provide(HttpServer.layerServices),
       ),
     ).pipe(Effect.map((fetch) => ({ fetch }))),

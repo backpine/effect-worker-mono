@@ -82,6 +82,7 @@ REST API built with `effect/http-api` and served by `@repo/cloudflare`.
 - `GET /api/users/:id`: get a user by ID
 - `POST /api/users`: create a user
 - `GET /api/openapi.json`: OpenAPI document
+- `GET /api/docs`: interactive Scalar API reference
 
 `src/index.ts` is the whole entry point: it picks the live database layer and
 hands it to `makeWorker` in `src/runtime.ts`.
