@@ -31,6 +31,6 @@
     },
     "baseUrl": "."
   },
-  "include": ["src/**/*", "test/**/*", "worker-configuration.d.ts"],
+  "include": ["src/**/*", "test/**/*", "cloudflare.config.ts", ".cloudflare/types"],
   "exclude": ["node_modules", "dist"]
 }

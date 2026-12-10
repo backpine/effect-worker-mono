@@ -4,8 +4,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Effect v4
 
-The root `package.json` pins Bun 1.4.5 and Effect 4.1.5. Wrangler and
-the Cloudflare dev servers use Node.js.
+The root `package.json` pins Bun 1.4.5 and Effect 4.1.5. The Cloudflare
+CLI (`cf`) and the dev servers it starts use Node.js.
 Check the installed declarations and source in `node_modules/effect` for the
 exact version in use. The older snapshot in `repos/effect` is historical.
 
@@ -21,8 +21,10 @@ bun run test:db          # Run the isolated PostgreSQL tests
 
 # App development (run from app directory)
 cd apps/api
-bun run dev              # Start local dev server with wrangler
-bun run deploy           # Deploy to Cloudflare
+bun run dev              # Start local dev server (cf dev)
+bun run build            # Type check, then build Build Output (cf build)
+bun run deploy           # Deploy to Cloudflare (cf deploy)
+bun run cf-typegen       # Regenerate Env types (cf workers types)
 
 # Database operations (run from packages/db)
 cd packages/db
@@ -70,9 +72,31 @@ Each call in an RPC batch owns its connection.
 - Cross-package imports use `@repo/*`
 - Never re-export from `@repo/*` in app barrel files; import directly where needed
 
+### Cloudflare CLI
+
+The Workers use the [Cloudflare CLI](https://developers.cloudflare.com/cf/)
+(`cf`), not Wrangler. Each Worker app pins `cf` from the root catalog.
+
+- Worker settings, bindings, vars and assets live in each app's
+  `cloudflare.config.ts` (`import { bindings, defineConfig } from "cf/config"`).
+  There is no `wrangler.jsonc`, and Wrangler commands do not read
+  `cloudflare.config.ts`.
+- `cf workers types` writes the global `Env` and runtime types to
+  `.cloudflare/types/index.d.ts`. `cf dev`, `cf build` and each app's `check`
+  script regenerate it. `.cloudflare/` is ignored by Git.
+- `api` and `mcp` build with Wrangler's bundler, which `cf` runs from the app's
+  own `node_modules`. `react-app` builds with `@cloudflare/vite-plugin` 2.
+- `cf` does not run on Bun. Call it through package scripts or
+  `node_modules/.bin/cf`, never with `bun --bun`.
+- Use `cf` for account and resource tasks too. Find a command with
+  `cf cli search "<task>"`. Resource commands take IDs, not names, and act on
+  remote resources unless you pass `--local`.
+
 ### Local Development
 
-For Hyperdrive (database), set in `.env`:
+`cf dev` points Hyperdrive at the `packages/db` docker-compose database through
+`dev.connectionString` in `cloudflare.config.ts`. To use another database, set
+the override in your shell:
 ```
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://postgres:postgres@localhost:5432/effect_worker"
 ```
@@ -83,6 +107,7 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgres://postgres:po
 |------|----------|
 | Domain types, branded schemas | `@repo/domain/src/schemas/` |
 | Domain errors | `@repo/domain/src/errors/` |
+| Worker config and bindings | `apps/*/cloudflare.config.ts` |
 | Database tables (Drizzle) | `packages/db/src/schema/` |
 | Database migrations | `packages/db/migrations/` |
 | PostgreSQL integration tests and fixtures | `packages/db/test/` |

@@ -49,10 +49,12 @@ docker compose up -d --wait
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/effect_worker bun run db:migrate
 ```
 
-From `apps/api`, pass the same URL to Wrangler.
+From `apps/api` or `apps/react-app`, `bun run dev` starts `cf dev`, which
+connects Hyperdrive to this database through `dev.connectionString` in
+`cloudflare.config.ts`. To use another database, set the override in your shell.
 
 ```bash
-CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://postgres:postgres@localhost:5432/effect_worker bun run dev
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgres://user:pass@host:5432/db bun run dev
 ```
 
 ## Test a query

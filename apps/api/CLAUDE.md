@@ -10,11 +10,15 @@ The REST API serves the `WorkerApi` contract from `@repo/contracts/api`.
 ## Commands
 
 ```bash
-bun run dev        # Run locally with Wrangler
+bun run dev        # Run locally with cf dev
 bun run check      # Type-check the app and its tests
 bun test       # Test the Worker entry and database scope
-bun run cf-typegen # Regenerate Env types after binding changes
+bun run cf-typegen # Regenerate Env types from cloudflare.config.ts
+bun run deploy     # Build and deploy with cf deploy
 ```
 
-For local Postgres, use the Docker setup in `packages/db` and set
-`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` for Wrangler.
+Bindings and vars live in `cloudflare.config.ts`. For local Postgres, start the
+Docker setup in `packages/db`. `cf dev` connects Hyperdrive to it through
+`dev.connectionString`. Set
+`CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE` in your shell to
+use another database.

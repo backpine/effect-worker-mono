@@ -6,6 +6,10 @@ tmp/
 dist/
 build/
 
+# Cloudflare CLI (cf) Build Output, generated types and local state
+.cloudflare/
+.wrangler/
+
 # Prevent accidental build artifacts in src directories
 packages/*/src/**/*.js
 packages/*/src/**/*.d.ts

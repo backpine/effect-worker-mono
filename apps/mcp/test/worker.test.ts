@@ -1,7 +1,4 @@
 import { expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { HealthResponseSchema, UserSchema } from "@repo/contracts/api"
 import { DateTime, Effect, Schema } from "effect"
@@ -17,7 +14,7 @@ const waitForEndpoint = async (stdout: ReadableStream<Uint8Array>) => {
   try {
     for (;;) {
       const { done, value } = await reader.read()
-      if (done) throw new Error(`Wrangler exited before startup\n${log}`)
+      if (done) throw new Error(`cf dev exited before startup\n${log}`)
       log += decoder.decode(value, { stream: true })
       const url = /Ready on (http:\/\/127\.0\.0\.1:\d+)/.exec(log)?.[1]
       if (url) return new URL("/mcp", url)
@@ -27,11 +24,10 @@ const waitForEndpoint = async (stdout: ReadableStream<Uint8Array>) => {
   }
 }
 
-test("serves tool discovery and concurrent calls through Wrangler", async () => {
+test("serves tool discovery and concurrent calls through cf dev", async () => {
   const createdAt = "2026-01-02T03:04:05.000Z"
   const user = { id: 42, name: "Ada", email: "ada@example.test", createdAt }
   const paths: string[] = []
-  const state = await mkdtemp(join(tmpdir(), "effect-mcp-test-"))
   const api = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -46,13 +42,13 @@ test("serves tool discovery and concurrent calls through Wrangler", async () => 
 
   try {
     const worker = Bun.spawn([
-      "node", "node_modules/wrangler/bin/wrangler.js", "dev",
+      // cf dev forwards these flags to the Wrangler dev server it delegates to.
+      "node", "node_modules/cf/bin/cf", "dev",
       "--ip", "127.0.0.1", "--port", "0", "--inspector-port", "0",
-      "--persist-to", state,
       "--var", `API_URL:${api.url.origin}`, "--var", "LOCAL_USER_TOOLS:true",
     ], {
       cwd: app,
-      env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
+      env: { ...process.env, CF_SEND_TELEMETRY: "false", WRANGLER_SEND_METRICS: "false" },
       stdout: "pipe",
       stderr: "inherit",
       timeout: 15_000,
@@ -93,6 +89,5 @@ test("serves tool discovery and concurrent calls through Wrangler", async () => 
     }
   } finally {
     await api.stop(true)
-    await rm(state, { force: true, recursive: true })
   }
 }, 20_000)

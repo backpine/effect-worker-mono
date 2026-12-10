@@ -3,13 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite dev --port 3001",
-    "build": "bun --bun vite build",
+    "dev": "cf dev --port 3001",
+    "build": "cf build",
     "preview": "vite preview",
     "test": "bun test",
-    "check": "bun --bun tsc --noEmit",
-    "deploy": "bun run build && wrangler deploy",
-    "cf-typegen": "wrangler types --env-interface Env"
+    "check": "bun run cf-typegen && bun --bun tsc --noEmit",
+    "deploy": "cf deploy",
+    "cf-typegen": "cf workers types"
   },
   "dependencies": {
     "@effect/atom-react": "catalog:",
@@ -30,14 +30,14 @@
     "vite-tsconfig-paths": "^5.1.4"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^1.21.0",
+    "@cloudflare/vite-plugin": "^2.0.1",
     "@cloudflare/workers-types": "^4.20241127.0",
     "@tanstack/router-plugin": "^1.150.0",
     "@types/react": "catalog:",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^4.7.0",
+    "cf": "catalog:",
     "typescript": "^5.9.3",
-    "vite": "7.1.2",
-    "wrangler": "^4.59.2"
+    "vite": "7.1.2"
   }
 }

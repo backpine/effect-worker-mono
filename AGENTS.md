@@ -1,5 +1,14 @@
 # Repository instructions
 
+## Cloudflare
+
+Use the Cloudflare CLI (`cf`), not Wrangler, for Cloudflare work: `cf dev`,
+`cf build`, `cf deploy`, `cf workers types`, and account or resource
+commands. Each Worker app configures its Worker in `cloudflare.config.ts`.
+The repo has no Wrangler configuration. `cf` runs on Node.js, never on Bun.
+Find a command with `cf cli search "<task>"`. See the Cloudflare CLI section
+of [CLAUDE.md](CLAUDE.md).
+
 ## Effect Atom
 
 Follow the [Effect Atom skill](.agents/skills/effect-atom/SKILL.md) when working

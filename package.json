@@ -15,7 +15,9 @@
       "@types/react": "~19.2.10",
       "@ui-sdk/core": "0.1.0-beta.16",
       "@ui-sdk/react": "0.1.0-beta.16",
-      "effect": "4.1.5"
+      "cf": "1.0.0",
+      "effect": "4.1.5",
+      "wrangler": "4.172.1"
     }
   },
   "scripts": {

@@ -4,11 +4,11 @@
   "type": "module",
   "private": true,
   "scripts": {
-    "dev": "wrangler dev --ip 127.0.0.1 --port 8788 --var LOCAL_USER_TOOLS:true",
-    "deploy": "wrangler deploy",
-    "cf-typegen": "wrangler types --env-interface Env --include-runtime false --strict-vars false",
-    "build": "bun run check && wrangler deploy --dry-run",
-    "check": "bun --bun tsc --noEmit",
+    "dev": "cf dev --ip 127.0.0.1 --port 8788 --var LOCAL_USER_TOOLS:true",
+    "deploy": "cf deploy",
+    "cf-typegen": "cf workers types",
+    "build": "bun run check && cf build",
+    "check": "bun run cf-typegen && bun --bun tsc --noEmit",
     "test": "bun test"
   },
   "dependencies": {
@@ -19,6 +19,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20241127.0",
-    "wrangler": "4.56.0"
+    "cf": "catalog:",
+    "wrangler": "catalog:"
   }
 }
